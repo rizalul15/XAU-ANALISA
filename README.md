@@ -1,0 +1,2 @@
+# XAU-ANALISA
+Analisa XAU USD
