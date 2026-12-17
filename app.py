@@ -401,4 +401,141 @@ col5.metric(f"ATR [{interval}]", f"{res['atr']:.2f}", f"{res['atr_ratio']:.2f}x 
 st.subheader("Proyeksi & EMA")
 c_low, c_mid, c_high = st.columns(3)
 c_low.info(f"Bawah (-1 ATR): **{res['lower_proj']:.2f}**")
-c_mid.warning(f"EMA 20/50/
+c_mid.warning(f"EMA 20/50/200: **{res['ema20']:.2f}** / **{res['ema50']:.2f}** / **{res['ema200']:.2f}**")
+c_high.success(f"Atas (+1 ATR): **{res['upper_proj']:.2f}**")
+
+st.subheader(f"Pivot Point ({pivot_ref_label})")
+piv = res["pivots"]
+p1, p2, p3, p4, p5 = st.columns(5)
+p1.metric("S2", f"{piv['S2']:.2f}")
+p2.metric("S1", f"{piv['S1']:.2f}")
+p3.metric("PP", f"{piv['PP']:.2f}")
+p4.metric("R1", f"{piv['R1']:.2f}")
+p5.metric("R2", f"{piv['R2']:.2f}")
+
+st.subheader("Manajemen Risiko")
+r1_col, r2_col, r3_col, r4_col = st.columns(4)
+r1_col.metric("Risiko", f"${risk_usd:.2f}")
+r2_col.metric(f"SL ({atr_mult}x ATR)", f"${sl_distance:.2f}")
+r3_col.metric("Lot", f"{rounded_lots:.2f}", f"Raw: {raw_lots:.4f}")
+r4_col.metric("Est. Margin", f"${est_margin_usd:.2f}")
+
+if sl_price is not None and tp_price is not None:
+    st.info(
+        f"Acuan ({res['bias']}): Entry ~**{res['close']:.2f}** | "
+        f"SL ~**{sl_price:.2f}** | TP (1:{rr_mult:.2f}) ~**{tp_price:.2f}**"
+    )
+
+with st.expander("Alasan Indikator & Checklist Risiko"):
+    for r in res["reasons"]:
+        st.write(f"- {r}")
+    st.divider()
+    st.write("- Cek jadwal rilis data ekonomi AS (CPI, NFP, FOMC) secara manual sebelum entry.")
+
+st.subheader(f"Grafik ({interval})")
+ctrl1, ctrl2, ctrl3 = st.columns(3)
+with ctrl1:
+    show_pivots_on_chart = st.checkbox("Pivot (PP, R1, S1)", value=True)
+with ctrl2:
+    show_ema200_on_chart = st.checkbox("EMA 200", value=True)
+with ctrl3:
+    show_last_price_line = st.checkbox("Harga Terakhir", value=True)
+
+fig = go.Figure()
+fig.add_trace(
+    go.Candlestick(
+        x=df.index,
+        open=df["Open"],
+        high=df["High"],
+        low=df["Low"],
+        close=df["Close"],
+        name="XAU/USD",
+    )
+)
+fig.add_trace(
+    go.Scatter(
+        x=df.index,
+        y=df["EMA_20"],
+        mode="lines",
+        name="EMA 20",
+        line=dict(color="#f59e0b", width=1.8),
+    )
+)
+fig.add_trace(
+    go.Scatter(
+        x=df.index,
+        y=df["EMA_50"],
+        mode="lines",
+        name="EMA 50",
+        line=dict(color="#3b82f6", width=1.8),
+    )
+)
+if show_ema200_on_chart and len(df) >= 50:
+    fig.add_trace(
+        go.Scatter(
+            x=df.index,
+            y=df["EMA_200"],
+            mode="lines",
+            name="EMA 200",
+            line=dict(color="#ec4899", width=1.6),
+        )
+    )
+
+if show_pivots_on_chart:
+    for level_name, color in [("R1", "#ef4444"), ("PP", "#a855f7"), ("S1", "#22c55e")]:
+        val = piv[level_name]
+        fig.add_hline(
+            y=val,
+            line_dash="dot",
+            line_color=color,
+            line_width=1.2,
+            annotation_text=f"{level_name}: {val:.2f}",
+            annotation_position="top left",
+        )
+
+if show_last_price_line:
+    fig.add_hline(
+        y=res["close"],
+        line_dash="dash",
+        line_color="#e5e7eb",
+        line_width=1.1,
+        annotation_text=f"Last: {res['close']:.2f}",
+        annotation_position="bottom right",
+    )
+
+if len(df) > candles_shown:
+    x_start = df.index[-candles_shown]
+    x_end = df.index[-1]
+    visible_slice = df.tail(candles_shown)
+    y_min = float(visible_slice["Low"].min())
+    y_max = float(visible_slice["High"].max())
+    pad = max((y_max - y_min) * 0.05, 0.5)
+    xaxis_cfg = dict(range=[x_start, x_end], rangeslider=dict(visible=False))
+    yaxis_cfg = dict(range=[y_min - pad, y_max + pad], fixedrange=False)
+else:
+    xaxis_cfg = dict(rangeslider=dict(visible=False))
+    yaxis_cfg = dict(fixedrange=False)
+
+fig.update_layout(
+    template="plotly_dark",
+    dragmode="pan",
+    xaxis=xaxis_cfg,
+    yaxis=yaxis_cfg,
+    height=380,
+    margin=dict(l=6, r=6, t=28, b=8),
+    hovermode="x unified",
+)
+
+st.plotly_chart(
+    fig,
+    use_container_width=True,
+    config={
+        "scrollZoom": True,
+        "displaylogo": False,
+        "displayModeBar": False,
+    },
+)
+
+with st.expander("Data Terbaru"):
+    display_cols = ["Open", "High", "Low", "Close", "EMA_20", "EMA_50", "EMA_200", "RSI_14", "MACD_Hist", "ATR_14"]
+    st.dataframe(df[display_cols].tail(20).sort_index(ascending=False).round(2), use_container_width=True)
